@@ -10,7 +10,7 @@
 <img src="https://img.shields.io/badge/Android-4.1%2B-FE3211?labelColor=16181d&logo=android&logoColor=white" alt="Android 4.1+">
 <a href="LICENSE"><img src="https://img.shields.io/github/license/lordnordic-debug/StradaOS?color=FE3211&labelColor=16181d&label=license" alt=""></a>
 <br><br>
-<a href="README.md">Español</a> · <b>English</b> · <a href="README.md#português">Português</a> · <a href="README.md#türkçe">Türkçe</a> &nbsp;|&nbsp; <b><a href="https://stradaos.org/en/">stradaos.org</a></b>
+<a href="README.md">Español</a> · <b>English</b> · <a href="README.zh.md">中文</a> · <a href="README.md#português">Português</a> · <a href="README.md#türkçe">Türkçe</a> &nbsp;|&nbsp; <b><a href="https://stradaos.org/en/">stradaos.org</a></b>
 </div>
 
 **StradaOS** is a **free, ad-free, open-source** home screen (launcher) for Android car head units. It installs like any other app, **without flashing or touching the system**: if you don't like it, remove it and everything goes back to how it was. It was born to revive head units that claim *“Android 6”* but actually run Android 4, and it works on modern screens too.
