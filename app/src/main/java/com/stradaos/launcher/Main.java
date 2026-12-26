@@ -210,6 +210,7 @@ public class Main extends Activity {
         getWindow().setBackgroundDrawable(new ColorDrawable(BG));
         prefs = getSharedPreferences("launcher", MODE_PRIVATE);
         I18n.init(this, prefs);
+        TileProviders.init(this);   // fuentes de teselas fijas + complementos (assets/importados)
         Mirage.init(this, prefs);
         Trial.refresh(this, false);              // 2.51: interruptor de la prueba de temas (prueba.json)
         if (Trial.theme(this) != null) h.postDelayed(trialTick, 15000);
@@ -16493,7 +16494,7 @@ public class Main extends Activity {
                 public void onClick(DialogInterface d, int w) {
                     prefs.edit().putString(key, et.getText().toString().trim()).apply();
                     if ("city_manual".equals(key)) refreshWeatherNow();
-                    if ("map_url".equals(key)) toast("Se aplicará al reiniciar StradaOS");
+                    if ("map_url".equals(key)) { LiveMapView.selectProvider("custom", prefs); toast("Fuente personalizada aplicada"); }
                     if ("tomtom_key".equals(key) || "traffic_url".equals(key)) {
                         if ("tomtom_key".equals(key) && et.getText().toString().trim().length() > 0) {
                             prefs.edit().putBoolean("map_traffic", true).apply();
@@ -16760,6 +16761,11 @@ public class Main extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_HOME) { homeResult(); return; }
+        if (req == REQ_PLUGIN_OPEN) {
+            if (res == RESULT_OK && data != null && data.getData() != null) pluginDocumentPicked(data.getData());
+            else pluginImportReopen = false;
+            return;
+        }
         if (Canal.PLAY && (req == REQ_MAP_DOC || req == REQ_VIDEO_TREE)) {
             if (res == RESULT_OK && data != null && data.getData() != null) {
                 if (req == REQ_MAP_DOC) mapDocumentPicked(data.getData()); else videoTreePicked(data.getData());
@@ -19201,8 +19207,52 @@ public class Main extends Activity {
             new TB(Main.this, dlg()).setTitle("Diagnóstico del mapa")
                 .setMessage(mapDiag()).setPositiveButton("OK", null).show();
         }});
-        row(m, "Fuente del mapa (avanzado)", "URL propia con {z}/{x}/{y}", prefs.getString("map_url", "").length() > 0 ? "Personalizada" : "Automática",
-            edit("map_url", "URL de teselas {z}/{x}/{y} (vacío = automático)", ""));
+        TileProviders.init(Main.this);
+        String srcId = prefs.getString("map_source", prefs.getString("map_url", "").trim().length() > 0 ? "custom" : "auto");
+        final int srcIdx = TileProviders.indexOf(srcId);
+        final TileProviders.P prov = TileProviders.ALL[srcIdx];
+        // nombres listos para mostrar: fijas traducidas; complementos, el texto tal cual de su archivo (la ventana va en crudo)
+        final String[] srcNames = new String[TileProviders.ALL.length];
+        for (int i = 0; i < srcNames.length; i++) srcNames[i] = TileProviders.nameOf(TileProviders.ALL[i]);
+        row(m, "Fuente del mapa", "«Predeterminada» usa las fuentes del sistema; «Personalizada» para tu propia URL con {z}/{x}/{y}", srcNames[srcIdx],
+            new Runnable() { public void run() { showMapProviderDialog(); } });
+        if (prov.plugin != null) {
+            final TilePlugins.Plugin pl = prov.plugin;
+            StringBuilder meta = new StringBuilder();
+            if (pl.version.length() > 0) meta.append("v").append(pl.version);
+            if (pl.author.length() > 0) meta.append(meta.length() > 0 ? " · " : "").append(pl.author);
+            String pdesc = TilePlugins.displayDescription(pl);
+            row(m, TileProviders.nameOf(prov), pdesc.length() > 0 ? pdesc : null,
+                meta.length() > 0 ? meta.toString() : null, null);
+            for (final TilePlugins.Arg a : pl.args) {
+                if (a.type == TilePlugins.T_ENV) continue;   // el entorno se resuelve solo al aplicar la fuente
+                String label = argLabel(a);
+                String adesc = a.description;
+                String v = TilePlugins.valueOf(prefs, pl, a);
+                boolean empty = v == null || v.trim().length() == 0;
+                String shown = v;
+                if (a.type == TilePlugins.T_SELECT && !empty) {
+                    for (TilePlugins.Option o : a.options)
+                        if (o.value.equals(v)) { String s = o.name; if (s.length() > 0) shown = s; }
+                }
+                if (empty) shown = I18n.t(a.required ? "Obligatorio" : "Sin definir");
+                if (a.type == TilePlugins.T_SELECT) {
+                    row(m, label, adesc.length() > 0 ? adesc : null, shown,
+                        new Runnable() { public void run() { pickPluginOption(pl, a); } });
+                } else {
+                    row(m, label, adesc.length() > 0 ? adesc : null, shown,
+                        new Runnable() { public void run() { editPluginArg(pl, a); } });
+                }
+            }
+        }
+        if (prov.id.equals("custom")) {
+            row(m, "URL de teselas personalizada", "URL propia con {z}/{x}/{y}",
+                prefs.getString("map_url", "").trim().length() > 0 ? "Configurada" : "Vacía",
+                edit("map_url", "URL de teselas {z}/{x}/{y} (vacío = automático)", ""));
+        }
+        final int dsel = Datums.indexOf(prefs.getString("map_datum", prefs.getBoolean("map_gcj02", false) ? "gcj02" : "wgs84"));
+        row(m, "Sistema de coordenadas de las teselas", "Los proveedores de teselas del mapa pueden usar distintos sistemas de coordenadas; aquí se puede cambiar el sistema de coordenadas.", I18n.t(Datums.NAMES[dsel]),
+            new Runnable() { public void run() { showDatumDialog(dsel); } });
         if (navIn) {
             row(m, "Capa de tráfico propia (avanzado)", "URL transparente de tráfico con {z}/{x}/{y}", prefs.getString("traffic_url", "").trim().length() > 0 ? "Personalizada" : "Automática",
                 edit("traffic_url", "URL capa de tráfico {z}/{x}/{y} (vacío = automático)", ""));
@@ -19214,6 +19264,411 @@ public class Main extends Activity {
                     prefs.edit().putBoolean("nav_tls_compat", i == 1).apply(); showSettings(settingsCat);
                 }});
         }
+    }
+
+    // ───────────────────────── fuentes de teselas: complementos (v1.0.0) ─────────────────────────
+
+    /** Nombre para la fila de un argumento del complemento. */
+    private static String argLabel(TilePlugins.Arg a) {
+        String s = a.name;
+        return s.length() > 0 ? s : a.flag;
+    }
+
+    private void pluginTooNew(TileProviders.P p) {
+        String msg = I18n.t("Este complemento necesita una versión más nueva de StradaOS")
+            + "\n\n" + I18n.t("Formato mínimo:") + " " + (p.plugin != null ? p.plugin.minSchemaVersion : 0)
+            + " · " + I18n.t("Formato de esta app:") + " " + TilePlugins.SCHEMA_VERSION;
+        new TB(this, dlg()).raw().setTitle(I18n.t("No se puede usar esta fuente")).setMessage(msg)
+            .setPositiveButton("OK", null).show();
+    }
+
+    /** Lista de fuentes del mapa («Fuente del mapa»): Predeterminada, Personalizada y los complementos importados.
+     *  «Importar» va a la derecha del título; mantener pulsada una fuente importada permite quitarla. */
+    private void showMapProviderDialog() {
+        TileProviders.init(Main.this);
+        final String srcId = prefs.getString("map_source", prefs.getString("map_url", "").trim().length() > 0 ? "custom" : "auto");
+        final int srcIdx = TileProviders.indexOf(srcId);
+        // nombres listos para mostrar: fijas traducidas; complementos, el texto tal cual de su archivo (la ventana va en crudo)
+        final String[] srcNames = new String[TileProviders.ALL.length];
+        final String[] srcDescs = new String[TileProviders.ALL.length];
+        for (int i = 0; i < srcNames.length; i++) {
+            srcNames[i] = TileProviders.nameOf(TileProviders.ALL[i]);
+            srcDescs[i] = TileProviders.descOf(TileProviders.ALL[i]);   // subtítulo debajo de cada opción
+        }
+
+        // encabezado propio: título centrado con la rayita de acento y, a la derecha, el enlace «Importar»
+        FrameLayout head = new FrameLayout(this);
+        head.setPadding(0, (int) (22 * s), 0, 0);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView tt = new TextView(this);
+        tt.setText(I18n.t("Fuente del mapa"));
+        tt.setTextColor(TEXT);
+        tt.setTextSize(TypedValue.COMPLEX_UNIT_PX, 21 * s * FONT);
+        tt.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tt.setGravity(Gravity.CENTER_HORIZONTAL);
+        tt.setMaxLines(3);
+        tt.setEllipsize(TextUtils.TruncateAt.END);
+        tt.setPadding((int) (112 * s), 0, (int) (112 * s), 0);
+        col.addView(tt, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        FrameLayout line = new FrameLayout(this);
+        View pill = new View(this);
+        pill.setBackground(round(RED, 2));
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams((int) (38 * s), (int) (4 * s));
+        plp.gravity = Gravity.CENTER_HORIZONTAL;
+        plp.topMargin = (int) (11 * s);
+        plp.bottomMargin = (int) (8 * s);
+        line.addView(pill, plp);
+        col.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        head.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final TextView imp = new TextView(this);
+        imp.setText(I18n.t("Importar"));
+        imp.setTextColor(RED);   // enlace: solo texto con acento y subrayado, sin fondo
+        imp.setTextSize(TypedValue.COMPLEX_UNIT_PX, 14.5f * s * FONT);
+        imp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        imp.setPaintFlags(imp.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        imp.setGravity(Gravity.CENTER);
+        imp.setSingleLine(true);
+        imp.setPadding((int) (14 * s), 0, (int) (14 * s), 0);
+        imp.setClickable(true);
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (int) (36 * s));
+        ilp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+        ilp.rightMargin = (int) (16 * s);
+        head.addView(imp, ilp);
+
+        final AlertDialog[] ref = new AlertDialog[1];
+        final TB b = new TB(Main.this, dlg()).raw().setCustomTitle(head)
+            .setSingleChoiceItems(srcNames, srcDescs, srcIdx, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                d.dismiss();
+                TileProviders.P np = TileProviders.ALL[w];
+                if (!TileProviders.selectable(np)) { pluginTooNew(np); return; }
+                pickMapProvider(np);
+            }})
+            .setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() { public boolean onItemLongClick(AdapterView<?> a, View v, int pos, long id) {
+                TileProviders.P np = TileProviders.ALL[pos];
+                if (np.plugin == null) return true;   // Predeterminada y Personalizada no se quitan
+                confirmRemovePlugin(np.plugin, ref[0]);
+                return true;
+            }});
+        if (TilePlugins.importedCount() > 0) b.setFooter(I18n.t("Mantén pulsada una fuente importada para quitarla"));
+        final AlertDialog d = b.show();
+        ref[0] = d;
+        imp.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            d.dismiss();
+            importPluginFlow(true);
+        }});
+    }
+
+    /** Selector de «Sistema de coordenadas»: cada opción con su explicación debajo, en la propia lista. */
+    private void showDatumDialog(final int sel) {
+        final String[] names = new String[Datums.NAMES.length];
+        final String[] descs = new String[Datums.DESCS.length];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = I18n.t(Datums.NAMES[i]);
+            descs[i] = I18n.t(Datums.DESCS[i]);
+        }
+        BaseAdapter ad = new BaseAdapter() {
+            public int getCount() { return names.length; }
+            public Object getItem(int pos) { return names[pos]; }
+            public long getItemId(int pos) { return pos; }
+            public View getView(int pos, View cv, ViewGroup parent) {
+                boolean on = pos == sel;
+                LinearLayout r = new LinearLayout(Main.this);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setMinimumHeight((int) (58 * s));
+                r.setPadding((int) (28 * s), (int) (10 * s), (int) (24 * s), (int) (10 * s));
+                LinearLayout col = new LinearLayout(Main.this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                TextView t = new TextView(Main.this);
+                t.setText(names[pos]);
+                t.setTextColor(on ? RED : TEXT);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 17 * s * FONT);
+                t.setTypeface(Typeface.create("sans-serif", on ? Typeface.BOLD : Typeface.NORMAL));
+                col.addView(t);
+                TextView ex = new TextView(Main.this);
+                ex.setText(descs[pos]);
+                ex.setTextColor(MUTED);
+                ex.setTextSize(TypedValue.COMPLEX_UNIT_PX, 13.5f * s * FONT);
+                ex.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                ex.setLineSpacing(0, 1.15f);
+                LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                elp.topMargin = (int) (3 * s);
+                col.addView(ex, elp);
+                r.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                // círculo de selección (como las listas de Dlg)
+                FrameLayout dot = new FrameLayout(Main.this);
+                GradientDrawable ring = new GradientDrawable();
+                ring.setShape(GradientDrawable.OVAL);
+                if (on) ring.setColor(RED);
+                else { ring.setColor(Color.TRANSPARENT); ring.setStroke(Math.max(2, (int) (2 * s)), MUTED); }
+                dot.setBackground(ring);
+                if (on) {
+                    View in = new View(Main.this);
+                    GradientDrawable g = new GradientDrawable();
+                    g.setShape(GradientDrawable.OVAL);
+                    g.setColor(Color.WHITE);
+                    in.setBackground(g);
+                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int) (9 * s), (int) (9 * s));
+                    lp.gravity = Gravity.CENTER;
+                    dot.addView(in, lp);
+                }
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams((int) (22 * s), (int) (22 * s));
+                dlp.leftMargin = (int) (12 * s);
+                r.addView(dot, dlp);
+                return r;
+            }
+        };
+        new TB(Main.this, dlg()).raw()
+            .setTitle(I18n.t("Sistema de coordenadas de las teselas"))
+            .setAdapter(ad, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                prefs.edit().putString("map_datum", Datums.IDS[w]).apply();
+                LiveMapView.applyDatum(Datums.ALL[w]);
+                showSettings(settingsCat);
+            }})
+            .show();
+    }
+
+    /** Aplica la fuente elegida; si es un complemento, revisa sus datos de entorno y pide los obligatorios que falten
+     *  ANTES de aplicarla: si el usuario cancela la entrada, la fuente y el mapa quedan como estaban. */
+    private void pickMapProvider(final TileProviders.P np) {
+        final TilePlugins.Plugin pl = np.plugin;
+        if (pl != null) {
+            for (TilePlugins.Arg a : pl.args) {
+                if (a.type != TilePlugins.T_ENV || !a.required) continue;
+                if (TilePlugins.valueOf(prefs, pl, a) != null) continue;
+                String msg = a.alert;
+                if (msg.length() == 0) msg = I18n.t("No se encontró el dato necesario para esta fuente");
+                new TB(this, dlg()).raw().setTitle(I18n.t("No se puede usar esta fuente")).setMessage(msg)
+                    .setPositiveButton("OK", null).show();
+                return;   // se corta la elección: la fuente no cambia
+            }
+        }
+        final Runnable apply = new Runnable() { public void run() { LiveMapView.selectProvider(np.id, prefs); } };
+        if (np.id.equals("custom")) { editCustomUrl(apply); return; }
+        if (pl == null) { apply.run(); showSettings(settingsCat); return; }
+        // lo obligatorio y vacío se pide antes de aplicar la fuente (con su «default» ya prellenado):
+        // si se cancela, la selección no cambia (apply solo corre al guardar un valor válido)
+        for (final TilePlugins.Arg a : pl.args) {
+            if (a.type == TilePlugins.T_ENV || !a.required) continue;
+            String v = TilePlugins.valueOf(prefs, pl, a);
+            if (v != null && v.trim().length() > 0) continue;
+            if (a.type == TilePlugins.T_SELECT) pickPluginOption(pl, a, apply); else editPluginArg(pl, a, null, apply);
+            return;
+        }
+        apply.run();
+        showSettings(settingsCat);
+    }
+
+    /** URL de la fuente «Personalizada»: se pide al elegirla y solo se aplica al guardar. Si se cancela, la fuente
+     *  actual sigue como estaba (no se cambia «map_source» ni el mapa). */
+    private void editCustomUrl(final Runnable apply) {
+        final android.widget.EditText et = field();
+        et.setSingleLine(true);
+        et.setText(prefs.getString("map_url", ""));
+        et.setSelection(et.getText().length());
+        FrameLayout wrap = new FrameLayout(this);
+        int pad = (int) (20 * s);
+        wrap.setPadding(pad, pad / 2, pad, 0);
+        wrap.addView(et);
+        new TB(this, dlg())
+            .setTitle("URL de teselas {z}/{x}/{y} (vacío = automático)")
+            .setView(wrap)
+            .setPositiveButton("Guardar", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                prefs.edit().putString("map_url", et.getText().toString().trim()).apply();
+                apply.run();
+                toast("Fuente personalizada aplicada");
+                showSettings(settingsCat);
+            }})
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    private void editPluginArg(final TilePlugins.Plugin pl, final TilePlugins.Arg a) {
+        editPluginArg(pl, a, null, null);
+    }
+
+    /** Editar un arg «input» del complemento. prefill != null: el texto que se dejó escrito al reintentar.
+     *  after != null: al guardar un valor válido se ejecuta (aplicar la fuente recién elegida en la lista). */
+    private void editPluginArg(final TilePlugins.Plugin pl, final TilePlugins.Arg a, String prefill, final Runnable after) {
+        final android.widget.EditText et = field();
+        et.setSingleLine(true);
+        String cur = TilePlugins.valueOf(prefs, pl, a);
+        et.setText(prefill != null ? prefill : (cur != null ? cur : ""));
+        et.setSelection(et.getText().length());
+        String ph = a.placeholder;
+        if (a.required && ph.length() > 0) et.setHint(ph);
+        FrameLayout wrap = new FrameLayout(this);
+        int pad = (int) (20 * s);
+        wrap.setPadding(pad, pad / 2, pad, 0);
+        wrap.addView(et);
+        new TB(this, dlg()).raw()
+            .setTitle(argLabel(a))
+            .setView(wrap)
+            .setPositiveButton(I18n.t("Guardar"), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                String v = et.getText().toString().trim();
+                if (a.required && v.length() == 0) {
+                    toast("Falta completar este dato");
+                    editPluginArg(pl, a, v, after);   // se vuelve a pedir
+                    return;
+                }
+                if (v.length() > 0 && a.regex.length() > 0) {
+                    boolean ok;
+                    try { ok = java.util.regex.Pattern.compile(a.regex).matcher(v).matches(); }
+                    catch (Throwable e) { ok = true; }   // regex mala del complemento: no se valida
+                    if (!ok) { toast("Entrada no válida"); editPluginArg(pl, a, v, after); return; }   // solo dice que no es válida
+                }
+                prefs.edit().putString(TilePlugins.prefKey(pl.id, a.flag), v).apply();
+                applyPlugin(pl);
+                if (after != null) after.run();
+                showSettings(settingsCat);
+            }})
+            .setNegativeButton(I18n.t("Cancelar"), null)
+            .show();
+    }
+
+    private void pickPluginOption(final TilePlugins.Plugin pl, final TilePlugins.Arg a) {
+        pickPluginOption(pl, a, null);
+    }
+
+    /** Elegir una opción de un arg «select» del complemento. after != null: al elegir se ejecuta (aplicar la fuente). */
+    private void pickPluginOption(final TilePlugins.Plugin pl, final TilePlugins.Arg a, final Runnable after) {
+        if (a.options.length == 0) return;
+        final String cur = TilePlugins.valueOf(prefs, pl, a);
+        final String[] names = new String[a.options.length];
+        int sel = 0;
+        for (int i = 0; i < a.options.length; i++) {
+            String s = a.options[i].name;
+            names[i] = s.length() > 0 ? s : a.options[i].value;
+            if (a.options[i].value.equals(cur)) sel = i;
+        }
+        new TB(this, dlg()).raw()
+            .setTitle(argLabel(a))
+            .setSingleChoiceItems(names, sel, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                d.dismiss();
+                prefs.edit().putString(TilePlugins.prefKey(pl.id, a.flag), a.options[w].value).apply();
+                applyPlugin(pl);
+                if (after != null) after.run();
+                showSettings(settingsCat);
+            }})
+            .setNegativeButton(I18n.t("Cancelar"), null)
+            .show();
+    }
+
+    /** Si el complemento es la fuente activa, se vuelve a aplicar para regenerar su URL (y su caché). */
+    private void applyPlugin(TilePlugins.Plugin pl) {
+        if (pl.id.equals(prefs.getString("map_source", ""))) LiveMapView.selectProvider(pl.id, prefs);
+    }
+
+    /** Vuelve a leer los complementos (tras importar o quitar) y reaplica la fuente guardada. */
+    private void reloadPlugins() {
+        TileProviders.reload(Main.this);
+        LiveMapView.selectProvider(prefs.getString("map_source", "auto"), prefs);
+        showSettings(settingsCat);
+    }
+
+    /** Quitar un complemento importado (pulsación larga en la lista de fuentes). back: la lista desde la que se
+     *  pidió; al confirmar se cierra y se vuelve a abrir ya sin ese complemento. */
+    private void confirmRemovePlugin(final TilePlugins.Plugin pl, final AlertDialog back) {
+        new TB(this, dlg()).raw().setTitle(I18n.t("Quitar complemento importado"))
+            .setMessage(I18n.t("Se quitará de la lista de fuentes."))
+            .setPositiveButton(I18n.t("Quitar"), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                if (back != null) { try { back.dismiss(); } catch (Throwable ignored) { } }
+                TilePlugins.removeImported(Main.this, pl.id);
+                reloadPlugins();
+                if (back != null) showMapProviderDialog();
+            }})
+            .setNegativeButton(I18n.t("Cancelar"), null).show();
+    }
+
+    private static final int REQ_PLUGIN_OPEN = 90;
+    /** La importación se pidió desde el botón «Importar» de la lista de fuentes: al terminar se vuelve a abrir la lista. */
+    private boolean pluginImportReopen;
+
+    /** Elegir el archivo .json de complementos con el selector de Android (4.4+); en 4.2/4.3, selector genérico.
+     *  reopen: al importar con éxito, volver a abrir la lista de fuentes (se llegó a ella desde la propia lista). */
+    private void importPluginFlow(boolean reopen) {
+        pluginImportReopen = reopen;
+        if (SDK >= 19) {
+            Intent i = new Intent("android.intent.action.OPEN_DOCUMENT");
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            try {
+                if (getPackageManager().resolveActivity(i, 0) != null) {
+                    startActivityForResult(i, REQ_PLUGIN_OPEN);
+                    return;
+                }
+            } catch (Throwable ignored) { }
+        }
+        Intent g = new Intent(Intent.ACTION_GET_CONTENT);
+        g.addCategory(Intent.CATEGORY_OPENABLE);
+        g.setType("*/*");
+        try { startActivityForResult(Intent.createChooser(g, I18n.t("Elige el archivo")), REQ_PLUGIN_OPEN); }
+        catch (Throwable e) { toast("No se pudo abrir el selector de archivos"); }
+    }
+
+    /** Nombre visible del documento elegido, para mirar la extensión (.json). */
+    private String documentName(Uri uri) {
+        android.database.Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                String n = c.getString(0);
+                if (n != null && n.length() > 0) return n;
+            }
+        } catch (Throwable ignored) { } finally {
+            try { if (c != null) c.close(); } catch (Throwable ignored) { }
+        }
+        try { return uri.getLastPathSegment(); } catch (Throwable e) { return null; }
+    }
+
+    private void pluginDocumentPicked(final Uri uri) {
+        new Thread(new Runnable() { public void run() {
+            String nm = documentName(uri);
+            String low = nm == null ? "" : nm.toLowerCase();
+            final boolean badExt = !low.endsWith(".json");
+            byte[] data = null;
+            if (!badExt) {
+                try {
+                    java.io.InputStream in = getContentResolver().openInputStream(uri);
+                    if (in != null) data = Backup.readAll(in);
+                } catch (Throwable ignored) { }
+            }
+            String s = null;
+            try { if (data != null) s = new String(data, "UTF-8"); } catch (Throwable ignored) { }
+            final String ft = s;
+            h.post(new Runnable() { public void run() {
+                if (isFinishing()) return;
+                if (badExt) {
+                    pluginImportReopen = false;
+                    new TB(Main.this, dlg()).raw().setTitle(I18n.t("No se pudo importar"))
+                        .setMessage(I18n.t("El archivo debe ser .json")).setPositiveButton("OK", null).show();
+                    return;
+                }
+                if (ft == null) { pluginImportReopen = false; toast("No se pudo leer el archivo"); }
+                else importPluginText(ft);
+            }});
+        }}).start();
+    }
+
+    private void importPluginText(String text) {
+        TilePlugins.Result r = TilePlugins.importJson(Main.this, text);
+        if (r.error != null) {
+            pluginImportReopen = false;
+            new TB(this, dlg()).raw().setTitle(I18n.t("No se pudo importar"))
+                .setMessage(I18n.t(r.error)).setPositiveButton("OK", null).show();
+            return;
+        }
+        final boolean reopen = pluginImportReopen;
+        pluginImportReopen = false;
+        TileProviders.reload(Main.this);
+        LiveMapView.selectProvider(prefs.getString("map_source", "auto"), prefs);
+        showSettings(settingsCat);
+        new TB(this, dlg()).raw().setTitle(I18n.t("Fuentes importadas"))
+            .setMessage(I18n.t("Se importaron {} fuente(s)").replace("{}", String.valueOf(r.count)))
+            .setPositiveButton("OK", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                if (reopen) showMapProviderDialog();
+            }}).show();
     }
 
     /** 2.48: Mapa y clima → Límites y alertas de vía. */

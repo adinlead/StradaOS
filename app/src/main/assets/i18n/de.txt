@@ -2560,3 +2560,42 @@ Abrir otra app en una tarjeta necesita Android 9 o más nuevo. Aquí puedes pone
 Para poder moverla y esconderla, cierra la app en Recientes y ábrela otra vez desde StradaOS	Um sie verschieben und ausblenden zu können, schließe die App in der Übersicht der letzten Apps und öffne sie erneut über StradaOS
 Dos apps a la vez, cada una en su tarjeta: desde la barra eliges cuál va en cada lado, las muestras, las escondes, las cambias de lado o las pones una sobre otra. En una tarjeta también puedes poner el mapa de StradaOS o los videos de tu memoria. Sin tarjetas queda un tablero limpio: el velocímetro de aro iluminado con tu color, la hora en puntos, los datos de tu viaje o del motor, tus mantenimientos y la música, sobre un degradado que cambia de día, de tarde y de noche. Las apps en tarjetas necesitan Android 9 o más nuevo con ventanas libres; en las demás pantallas, las tarjetas muestran el mapa y los videos de StradaOS.	Zwei Apps gleichzeitig, jede in ihrer eigenen Karte: In der Leiste wählst du, welche auf welche Seite kommt, blendest sie ein oder aus, tauschst die Seiten oder ordnest sie übereinander an. In einer Karte kannst du auch die StradaOS-Landkarte oder die Videos aus deinem Speicher anzeigen. Ohne Karten bleibt ein aufgeräumtes Cockpit: der Ring-Tachometer in deiner Farbe beleuchtet, die Uhrzeit aus Punkten, die Daten deiner Fahrt oder des Motors, deine Wartungen und die Musik, auf einem Farbverlauf, der sich bei Tag, Abend und Nacht ändert. Apps in Karten erfordern Android 9 oder neuer mit freien Fenstern; auf anderen Geräten zeigen die Karten die StradaOS-Landkarte und deine Videos.
 Video	Video
+Sistema de coordenadas de las teselas	Koordinatensystem der Kacheln
+WGS-84 (OSM y la mayoría)	WGS-84 (OSM und die meisten)
+GCJ-02 (Gaode/Amap)	GCJ-02 (Gaode/Amap)
+BD-09 (Baidu)	BD-09 (Baidu)
+Fuente del mapa	Kartenquelle
+URL de teselas personalizada	Benutzerdefinierte Kachel-URL
+Fuente personalizada aplicada	Benutzerdefinierte Quelle angewendet
+Vacía	Leer
+Obligatorio	Erforderlich
+Sin definir	Nicht festgelegt
+Quitar complemento importado	Importiertes Plugin entfernen
+Este complemento necesita una versión más nueva de StradaOS	Dieses Plugin benötigt eine neuere Version von StradaOS
+Formato mínimo:	Mindestformat:
+Formato de esta app:	Format dieser App:
+No se puede usar esta fuente	Diese Quelle kann nicht verwendet werden
+No se encontró el dato necesario para esta fuente	Die für diese Quelle benötigten Daten wurden nicht gefunden
+Falta completar este dato	Dieses Feld muss ausgefüllt werden
+Entrada no válida	Ungültige Eingabe
+Elige el archivo	Datei wählen
+No se pudo importar	Importieren fehlgeschlagen
+Fuentes importadas	Importierte Quellen
+Se importaron {} fuente(s)	{} Quelle(n) importiert
+El archivo no es una lista JSON de fuentes de teselas	Die Datei ist keine JSON-Liste von Kachelquellen
+No se encontró ninguna fuente válida en el archivo	Keine gültige Quelle in der Datei gefunden
+No se pudo guardar la lista de fuentes	Die Quellenliste konnte nicht gespeichert werden
+Predeterminada	Standard
+GCJ-02 (Tencent, TMS)	GCJ-02 (Tencent, TMS)
+«Predeterminada» usa las fuentes del sistema; «Personalizada» para tu propia URL con {z}/{x}/{y}	„Standard“ verwendet die Systemquellen; „Benutzerdefiniert“ für deine eigene URL mit {z}/{x}/{y}
+Se quitará de la lista de fuentes.	Sie wird aus der Quellenliste entfernt.
+El archivo debe ser .json	Die Datei muss .json sein
+Importar	Importieren
+Mantén pulsada una fuente importada para quitarla	Halte eine importierte Quelle gedrückt, um sie zu entfernen
+OSM y la mayoría de las fuentes; con otro sistema el archivo .map no se dibuja	OSM und die meisten Quellen; mit einem anderen System wird die .map-Datei nicht gezeichnet
+Gaode/Amap y otros mapas chinos: corrige el desfase de la flecha, la ruta y los alfileres	Gaode/Amap und andere chinesische Karten: korrigiert den Versatz von Pfeil, Route und Markierungen
+Tencent: GCJ-02 con el eje Y invertido (TMS)	Tencent: GCJ-02 mit umgekehrter Y-Achse (TMS)
+Baidu: GCJ-02 con un desfase extra	Baidu: GCJ-02 mit einem zusätzlichen Versatz
+Los proveedores de teselas del mapa pueden usar distintos sistemas de coordenadas; aquí se puede cambiar el sistema de coordenadas.	Karten-Kachelanbieter können unterschiedliche Koordinatensysteme verwenden; hier lässt sich das Koordinatensystem ändern.
+Usa las fuentes del sistema (OSM y otras)	Verwendet die Systemquellen (OSM und andere)
+Tu propia URL con {z}/{x}/{y}	Deine eigene URL mit {z}/{x}/{y}

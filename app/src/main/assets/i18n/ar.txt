@@ -2560,3 +2560,42 @@ Abrir otra app en una tarjeta necesita Android 9 o más nuevo. Aquí puedes pone
 Para poder moverla y esconderla, cierra la app en Recientes y ábrela otra vez desde StradaOS	لتتمكن من تحريكه وإخفائه، أغلق التطبيق من التطبيقات الأخيرة وافتحه مجددًا من StradaOS
 Dos apps a la vez, cada una en su tarjeta: desde la barra eliges cuál va en cada lado, las muestras, las escondes, las cambias de lado o las pones una sobre otra. En una tarjeta también puedes poner el mapa de StradaOS o los videos de tu memoria. Sin tarjetas queda un tablero limpio: el velocímetro de aro iluminado con tu color, la hora en puntos, los datos de tu viaje o del motor, tus mantenimientos y la música, sobre un degradado que cambia de día, de tarde y de noche. Las apps en tarjetas necesitan Android 9 o más nuevo con ventanas libres; en las demás pantallas, las tarjetas muestran el mapa y los videos de StradaOS.	تطبيقان في الوقت نفسه، كل منهما في بطاقته: من الشريط تختار التطبيق لكل جانب، وتظهرهما أو تخفيهما أو تبدل جانبيهما أو تضع أحدهما فوق الآخر. ويمكنك أيضًا أن تضع في البطاقة خريطة StradaOS أو مقاطع الفيديو من ذاكرتك. ومن دون بطاقات تبقى لوحة قيادة أنيقة: عداد سرعة دائري مضاء بلونك، والساعة بالنقاط، وبيانات رحلتك أو المحرك، والصيانة والموسيقى، فوق تدرج لوني يتغير نهارًا ومساءً وليلًا. تتطلب التطبيقات في البطاقات Android 9 أو أحدث مع النوافذ الحرة؛ وفي الشاشات الأخرى تعرض البطاقات خريطة StradaOS ومقاطع الفيديو.
 Video	فيديو
+Sistema de coordenadas de las teselas	نظام إحداثيات البلاطات
+WGS-84 (OSM y la mayoría)	WGS-84 (OSM ومعظم المصادر)
+GCJ-02 (Gaode/Amap)	GCJ-02 (Gaode/Amap)
+BD-09 (Baidu)	BD-09 (بايدو)
+Fuente del mapa	مصدر الخريطة
+URL de teselas personalizada	رابط البلاطات المخصص
+Fuente personalizada aplicada	تم تطبيق المصدر المخصص
+Vacía	فارغ
+Obligatorio	مطلوب
+Sin definir	غير محدد
+Quitar complemento importado	إزالة الإضافة المستوردة
+Este complemento necesita una versión más nueva de StradaOS	تحتاج هذه الإضافة إلى إصدار أحدث من StradaOS
+Formato mínimo:	الصيغة الدنيا:
+Formato de esta app:	صيغة هذا التطبيق:
+No se puede usar esta fuente	لا يمكن استخدام هذا المصدر
+No se encontró el dato necesario para esta fuente	لم يُعثر على البيانات اللازمة لهذا المصدر
+Falta completar este dato	يجب إكمال هذا الحقل
+Entrada no válida	إدخال غير صالح
+Elige el archivo	اختر الملف
+No se pudo importar	تعذّر الاستيراد
+Fuentes importadas	المصادر المستوردة
+Se importaron {} fuente(s)	تم استيراد {} مصدر
+El archivo no es una lista JSON de fuentes de teselas	الملف ليس قائمة JSON بمصادر البلاطات
+No se encontró ninguna fuente válida en el archivo	لم يُعثر على أي مصدر صالح في الملف
+No se pudo guardar la lista de fuentes	تعذّر حفظ قائمة المصادر
+Predeterminada	افتراضي
+GCJ-02 (Tencent, TMS)	GCJ-02 (تينسنت، TMS)
+«Predeterminada» usa las fuentes del sistema; «Personalizada» para tu propia URL con {z}/{x}/{y}	«افتراضي» يستخدم مصادر النظام؛ «مخصص» لرابطك الخاص مع {z}/{x}/{y}
+Se quitará de la lista de fuentes.	ستُزال من قائمة المصادر.
+El archivo debe ser .json	يجب أن يكون الملف بصيغة .json
+Importar	استيراد
+Mantén pulsada una fuente importada para quitarla	اضغط مطولاً على مصدر مستورد لإزالته
+OSM y la mayoría de las fuentes; con otro sistema el archivo .map no se dibuja	OSM ومعظم المصادر؛ مع نظام آخر لا يُرسم ملف .map
+Gaode/Amap y otros mapas chinos: corrige el desfase de la flecha, la ruta y los alfileres	Gaode/Amap وخرائط صينية أخرى: يصحّح إزاحة السهم والمسار والدبابيس
+Tencent: GCJ-02 con el eje Y invertido (TMS)	تينسنت: GCJ-02 مع محور Y معكوس (TMS)
+Baidu: GCJ-02 con un desfase extra	بايدو: GCJ-02 مع إزاحة إضافية
+Los proveedores de teselas del mapa pueden usar distintos sistemas de coordenadas; aquí se puede cambiar el sistema de coordenadas.	قد يستخدم مقدّمو بلاطات الخرائط أنظمة إحداثيات مختلفة؛ يمكن تغيير نظام الإحداثيات هنا.
+Usa las fuentes del sistema (OSM y otras)	يستخدم مصادر النظام (OSM وغيرها)
+Tu propia URL con {z}/{x}/{y}	رابطك الخاص مع {z}/{x}/{y}

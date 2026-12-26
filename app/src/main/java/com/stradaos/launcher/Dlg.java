@@ -221,6 +221,15 @@ class Dlg extends AlertDialog {
             card.flex = v;
         }
 
+        CharSequence foot = p.t(p.footer);
+        if (foot != null && foot.length() > 0) {
+            TextView f = text(foot, 14, Main.MUTED, false);
+            f.setGravity(Gravity.CENTER_HORIZONTAL);
+            f.setLineSpacing(0, 1.15f);
+            f.setPadding(px(28), px(3), px(28), 0);
+            card.addView(f);
+        }
+
         if (hasButtons) card.addView(buttons(c));
         return card;
     }
@@ -260,8 +269,22 @@ class Dlg extends AlertDialog {
                     row.setMinimumHeight(px(54));
                     row.setBackground(rowBg());   // antes del margen: en Android 4.x el fondo reemplaza el margen interno
                     row.setPadding(px(28), px(9), px(24), px(9));
-                    TextView t = text(it[pos], 17, sel ? Main.RED : Main.TEXT, sel);
-                    row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                    CharSequence ds = p.descs != null && pos < p.descs.length ? p.t(p.descs[pos]) : null;
+                    if (ds != null && ds.length() > 0) {
+                        // dos líneas: nombre y, debajo, la descripción
+                        LinearLayout col = new LinearLayout(c);
+                        col.setOrientation(LinearLayout.VERTICAL);
+                        col.addView(text(it[pos], 17, sel ? Main.RED : Main.TEXT, sel));
+                        TextView d = text(ds, 13.5f, Main.MUTED, false);
+                        d.setLineSpacing(0, 1.15f);
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        lp.topMargin = px(3);
+                        col.addView(d, lp);
+                        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                    } else {
+                        TextView t = text(it[pos], 17, sel ? Main.RED : Main.TEXT, sel);
+                        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                    }
                     if (p.single) {
                         // elegido: círculo con el acento y un punto; los demás, un aro tenue
                         FrameLayout dot = new FrameLayout(c);
@@ -293,6 +316,11 @@ class Dlg extends AlertDialog {
             public void onItemClick(AdapterView<?> a, View v, int pos, long id) {
                 if (p.itemsL != null) p.itemsL.onClick(Dlg.this, pos);
                 if (!p.single) dismiss();   // igual que AlertDialog: las listas de una sola opción las cierra quien las abrió
+            }
+        });
+        lv.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            public boolean onItemLongClick(AdapterView<?> a, View v, int pos, long id) {
+                return p.longL != null && p.longL.onItemLongClick(a, v, pos, id);
             }
         });
         return lv;

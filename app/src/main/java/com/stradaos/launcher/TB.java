@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.view.View;
+import android.widget.AdapterView;
 import android.widget.ListAdapter;
 
 /**
@@ -15,9 +16,10 @@ import android.widget.ListAdapter;
 public class TB extends AlertDialog.Builder {
     final Context ctx;
     final int theme;
-    CharSequence title, message, posT, negT, neuT;
+    CharSequence title, message, posT, negT, neuT, footer;
     DialogInterface.OnClickListener posL, negL, neuL, itemsL;
-    CharSequence[] items;
+    AdapterView.OnItemLongClickListener longL;
+    CharSequence[] items, descs;
     int checked = -1;
     boolean single;
     ListAdapter adapter;
@@ -43,9 +45,17 @@ public class TB extends AlertDialog.Builder {
     @Override public TB setNeutralButton(CharSequence t, DialogInterface.OnClickListener l) { neuT = t; neuL = l; return this; }
     @Override public TB setItems(CharSequence[] it, DialogInterface.OnClickListener l) { items = it; itemsL = l; single = false; return this; }
     @Override public TB setSingleChoiceItems(CharSequence[] it, int sel, DialogInterface.OnClickListener l) {
-        items = it; checked = sel; itemsL = l; single = true; return this;
+        items = it; descs = null; checked = sel; itemsL = l; single = true; return this;
+    }
+    /** Igual que setSingleChoiceItems, con una línea de descripción debajo de cada opción (p. ej. Fuente del mapa). */
+    public TB setSingleChoiceItems(CharSequence[] it, CharSequence[] ds, int sel, DialogInterface.OnClickListener l) {
+        items = it; descs = ds; checked = sel; itemsL = l; single = true; return this;
     }
     @Override public TB setAdapter(ListAdapter a, DialogInterface.OnClickListener l) { adapter = a; itemsL = l; wide = true; return this; }
+    /** Pulsación larga en una fila de la lista (p. ej. quitar una fuente importada). */
+    public TB setOnItemLongClickListener(AdapterView.OnItemLongClickListener l) { longL = l; return this; }
+    /** Nota pequena al pie de la lista (debajo de las opciones). */
+    public TB setFooter(CharSequence f) { footer = f; return this; }
     @Override public TB setView(View v) { view = v; return this; }
     /** Encabezado propio (el menú del aceite y de cada mantenimiento: nombre, kilometraje y cuánto falta). */
     View customTitle;

@@ -2539,3 +2539,42 @@ Abrir otra app en una tarjeta necesita Android 9 o más nuevo. Aquí puedes pone
 Para poder moverla y esconderla, cierra la app en Recientes y ábrela otra vez desde StradaOS	Aby można było ją przesuwać i ukrywać, zamknij aplikację w Ostatnich i otwórz ją ponownie ze StradaOS
 Dos apps a la vez, cada una en su tarjeta: desde la barra eliges cuál va en cada lado, las muestras, las escondes, las cambias de lado o las pones una sobre otra. En una tarjeta también puedes poner el mapa de StradaOS o los videos de tu memoria. Sin tarjetas queda un tablero limpio: el velocímetro de aro iluminado con tu color, la hora en puntos, los datos de tu viaje o del motor, tus mantenimientos y la música, sobre un degradado que cambia de día, de tarde y de noche. Las apps en tarjetas necesitan Android 9 o más nuevo con ventanas libres; en las demás pantallas, las tarjetas muestran el mapa y los videos de StradaOS.	Dwie aplikacje naraz, każda na swojej karcie: na pasku wybierasz, która trafi na którą stronę, pokazujesz je, ukrywasz, zamieniasz stronami albo ustawiasz jedną nad drugą. Na karcie możesz też umieścić mapę StradaOS lub filmy z pamięci. Bez kart zostaje czysty pulpit: prędkościomierz w kształcie pierścienia podświetlony twoim kolorem, godzina z punktów, dane podróży lub silnika, przeglądy i muzyka, na gradiencie zmieniającym się w dzień, wieczorem i w nocy. Aplikacje na kartach wymagają Androida 9 lub nowszego z oknami swobodnymi; na innych ekranach karty pokazują mapę i filmy StradaOS.
 Video	Wideo
+Sistema de coordenadas de las teselas	Układ współrzędnych kafelków
+WGS-84 (OSM y la mayoría)	WGS-84 (OSM i większość źródeł)
+GCJ-02 (Gaode/Amap)	GCJ-02 (Gaode/Amap)
+BD-09 (Baidu)	BD-09 (Baidu)
+Fuente del mapa	Źródło mapy
+URL de teselas personalizada	Niestandardowy adres URL kafelków
+Fuente personalizada aplicada	Zastosowano niestandardowe źródło
+Vacía	Puste
+Obligatorio	Wymagane
+Sin definir	Nie ustawiono
+Quitar complemento importado	Usuń zaimportowaną wtyczkę
+Este complemento necesita una versión más nueva de StradaOS	Ta wtyczka wymaga nowszej wersji StradaOS
+Formato mínimo:	Minimalny format:
+Formato de esta app:	Format tej aplikacji:
+No se puede usar esta fuente	Nie można użyć tego źródła
+No se encontró el dato necesario para esta fuente	Nie znaleziono danych potrzebnych dla tego źródła
+Falta completar este dato	To pole trzeba wypełnić
+Entrada no válida	Nieprawidłowe dane
+Elige el archivo	Wybierz plik
+No se pudo importar	Nie udało się zaimportować
+Fuentes importadas	Zaimportowane źródła
+Se importaron {} fuente(s)	Zaimportowano {} źródło/a
+El archivo no es una lista JSON de fuentes de teselas	Plik nie jest listą JSON źródeł kafelków
+No se encontró ninguna fuente válida en el archivo	Nie znaleziono w pliku żadnego prawidłowego źródła
+No se pudo guardar la lista de fuentes	Nie udało się zapisać listy źródeł
+Predeterminada	Domyślne
+GCJ-02 (Tencent, TMS)	GCJ-02 (Tencent, TMS)
+«Predeterminada» usa las fuentes del sistema; «Personalizada» para tu propia URL con {z}/{x}/{y}	„Domyślne” używa źródeł systemowych; „Niestandardowe” do własnego adresu URL z {z}/{x}/{y}
+Se quitará de la lista de fuentes.	Zostanie usunięte z listy źródeł.
+El archivo debe ser .json	Plik musi mieć rozszerzenie .json
+Importar	Importuj
+Mantén pulsada una fuente importada para quitarla	Przytrzymaj zaimportowane źródło, aby je usunąć
+OSM y la mayoría de las fuentes; con otro sistema el archivo .map no se dibuja	OSM i większość źródeł; z innym układem plik .map nie jest rysowany
+Gaode/Amap y otros mapas chinos: corrige el desfase de la flecha, la ruta y los alfileres	Gaode/Amap i inne chińskie mapy: koryguje przesunięcie strzałki, trasy i pinezek
+Tencent: GCJ-02 con el eje Y invertido (TMS)	Tencent: GCJ-02 z odwróconą osią Y (TMS)
+Baidu: GCJ-02 con un desfase extra	Baidu: GCJ-02 z dodatkowym przesunięciem
+Los proveedores de teselas del mapa pueden usar distintos sistemas de coordenadas; aquí se puede cambiar el sistema de coordenadas.	Dostawcy kafelków mapy mogą używać różnych układów współrzędnych; tutaj można zmienić układ współrzędnych.
+Usa las fuentes del sistema (OSM y otras)	Używa źródeł systemowych (OSM i innych)
+Tu propia URL con {z}/{x}/{y}	Własny adres URL z {z}/{x}/{y}

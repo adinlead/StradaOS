@@ -62,6 +62,12 @@ public class LiveMapView extends View {
     static int provider = 1;             // índice del que funciona
     static String lastError = "—";
     static int okCount;
+    // 2.57: proveedor de teselas elegido (ranura 0 = chino/personalizada). srcTag aísla la caché en disco de la
+    // ranura 0 entre fuentes; activeId busca sus claves; KEY_IDX rota las claves (varias separadas por ';').
+    static int srcTag;
+    static String activeId = "auto";
+    static String activeAttr = "";
+    static final java.util.concurrent.atomic.AtomicInteger KEY_IDX = new java.util.concurrent.atomic.AtomicInteger();
 
     // capas de una tesela: 0 mapa, 1 nombres (Esri), 2 mapa sin conexión (archivo), 3 tráfico en vivo
     private static final int L_BASE = 0, L_LABELS = 1, L_FILE = 2, L_TRAFFIC = 3;
@@ -447,15 +453,12 @@ public class LiveMapView extends View {
         // Sin capa por software: el mapa se dibuja con la GPU (mucho más fluido). Las esquinas redondeadas no se
         // recortan (clipPath no funciona con GPU antes de Android 4.3): se tapan con el color del fondo.
         Net.init(c);
+        TileProviders.init(c);   // complementos de teselas (assets + importados)
         sp = c.getSharedPreferences("launcher", 0);
-        String custom = sp.getString("map_url", "").trim();
-        URLS[0] = custom;
-        if (custom.length() > 0) provider = 0;
-        else if (okCount == 0) {
-            // empezar por la fuente que funcionó la última vez: así, sin internet, se encuentra lo que ya está en caché
-            int saved = sp.getInt("map_provider", 0);
-            if (saved > 0 && saved < URLS.length) provider = saved;
-        }
+        // migración: sin «map_source» aún, quien tenía URL propia sigue en personalizada; el resto, automático
+        String src = sp.getString("map_source", "");
+        if (src.length() == 0) src = sp.getString("map_url", "").trim().length() > 0 ? "custom" : "auto";
+        selectProvider(src, sp);
         loadFile(c);
         tilt3d = sp.getBoolean("map_tilt", false);
         speedZoom = sp.getInt("map_speed_zoom", 0);
@@ -625,7 +628,8 @@ public class LiveMapView extends View {
 
     /** Lugar en pantalla de (lat, lon) con el giro y la inclinación de este cuadro → projP[i], projP[i+1]. */
     private void project(double lat, double lon, int i, double fx, double fy, float cx, float cy, float ts, int n, float mapBr, boolean rot, boolean tilted) {
-        float x = mapX(lon, fx, cx, ts, n), y = mapY(lat, fy, cy, ts, n);
+        toMap(lat, lon);
+        float x = mapX(cv[1], fx, cx, ts, n), y = mapY(cv[0], fy, cy, ts, n);
         if (rot) {
             double r = Math.toRadians(-mapBr);
             float dx = x - cx, dy = y - cy, co = (float) Math.cos(r), si = (float) Math.sin(r);
@@ -781,7 +785,8 @@ public class LiveMapView extends View {
     }
 
     private File tileFile(int pv, int layer, int z, int x, int y) {
-        return new File(dir, pv + "_" + layer + "_" + z + "_" + x + "_" + y + (Main.MAP_LIGHT && pv == 5 ? "L" : "") + ".png");
+        String tag = pv == 0 ? "_" + srcTag : "";   // 2.57: la ranura 0 cambia de fuente; aislar su caché
+        return new File(dir, pv + "_" + layer + "_" + z + "_" + x + "_" + y + tag + (Main.MAP_LIGHT && pv == 5 ? "L" : "") + ".png");
     }
 
     /** Clave de una tesela: capa, estilo (claro/oscuro y brillo), fuente, zoom, x, y. */
@@ -811,7 +816,7 @@ public class LiveMapView extends View {
     /** ¿La posición actual se dibuja desde el mapa sin conexión? */
     public boolean usingFile() {
         OfflineMap f = fileMap;
-        return f != null && !netFirst() && !Double.isNaN(tLat) && f.contains(tLat, tLon);
+        return f != null && !datum.shifts() && !netFirst() && !Double.isNaN(tLat) && f.contains(tLat, tLon);
     }
 
     // ── 2.49: «Usar el mapa de internet si hay conexión» (map_file_backup) ──
@@ -926,6 +931,7 @@ public class LiveMapView extends View {
     }
 
     public void setPosition(double la, double lo, float br, float speedKmh) {
+        if (datum.shifts() && !Double.isNaN(la)) { datum.toMap(la, lo, cv); la = cv[0]; lo = cv[1]; }
         long now = SystemClock.uptimeMillis();
         step(now);
         boolean snap = Double.isNaN(dLat) || now - lastFixAt > 5000
@@ -1198,7 +1204,9 @@ public class LiveMapView extends View {
         }
         double mx = (viewFx + dx / viewTs) / viewN, my = Math.max(0, Math.min(1, (viewFy + dy / viewTs) / viewN));
         mx -= Math.floor(mx);
-        return new double[]{lat(my), lon(mx)};
+        double la = lat(my), lo = lon(mx);
+        if (datum.shifts()) { datum.fromMap(la, lo, cv); la = cv[0]; lo = cv[1]; }
+        return new double[]{la, lo};
     }
 
     /** Muestra el alfiler en (lat, lon); NaN lo quita. */
@@ -1268,7 +1276,7 @@ public class LiveMapView extends View {
     }
 
     private int maxZoom() {
-        OfflineMap fm = netFirst() ? null : fileMap;
+        OfflineMap fm = datum.shifts() || netFirst() ? null : fileMap;
         if (fm != null && (exploring ? fm.contains(lat(eY), lon(eX)) : !Double.isNaN(dLat) && fm.contains(dLat, dLon))) return 18;
         return MAXZ[provider];
     }
@@ -1280,6 +1288,98 @@ public class LiveMapView extends View {
     }
     static double lon(double x) { return x * 360.0 - 180.0; }
     static double lat(double y) { return Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1 - 2 * y)))); }
+
+    // ── Sistema de coordenadas de las teselas (selector en Ajustes → Mapa → Avanzado) ──
+    // El GPS, las rutas y el archivo .map van en WGS-84; las teselas de Gaode/Tencent van en GCJ-02 y las de Baidu en
+    // BD-09 (ver CoordShift y Datums). La posición entra convertida (setPosition) y el punto tocado sale convertido
+    // (latLonAt); por dentro todo sigue en el sistema de las teselas. Rutas, alfileres y globitos se convierten al
+    // dibujar. Con un sistema distinto de WGS-84 el archivo .map no se dibuja: no se puede alinear.
+    static DatumShift datum = Datums.WGS84;
+    private final double[] cv = new double[2];
+
+    /** (lat, lon) WGS-84 → sistema del mapa, en cv[] (sin asignar memoria: se llama por punto y por cuadro). */
+    private void toMap(double lat, double lon) { datum.toMap(lat, lon, cv); }
+
+    /** Aplica el selector en caliente: lo explorado pasa al sistema nuevo y el próximo fix entra directo (snap). */
+    static void applyDatum(DatumShift next) {
+        if (next == datum) return;
+        synchronized (VIEWS) {
+            for (java.lang.ref.WeakReference<LiveMapView> r : VIEWS) {
+                LiveMapView v = r.get();
+                if (v == null) continue;
+                if (v.exploring) {   // el centro explorado: sistema viejo → WGS-84 → sistema nuevo
+                    double la = lat(v.eY), lo = lon(v.eX);
+                    datum.fromMap(la, lo, v.cv); la = v.cv[0]; lo = v.cv[1];
+                    next.toMap(la, lo, v.cv); la = v.cv[0]; lo = v.cv[1];
+                    v.eX = wx(lo); v.eY = wy(la);
+                }
+                v.tLat = v.tLon = v.dLat = v.dLon = Double.NaN;
+                v.invalidate();
+            }
+        }
+        datum = next;
+    }
+
+    /** 2.57: aplica el proveedor de teselas elegido. «Predeterminada» usa las fuentes del sistema (ranuras 1..6 de
+     *  esta vista, con prueba automática); «Personalizada» y los complementos van a la ranura 0. Limpia la caché para
+     *  no mezclar teselas de otra fuente. La predeterminada fija WGS-84; la personalizada y los complementos NO tocan
+     *  «map_datum»: lo decide el ajuste «Sistema de coordenadas de las teselas» (que aquí se aplica al arrancar). Un
+     *  complemento con formato más nuevo del que entiende la app cae a «auto». */
+    static void selectProvider(String id, android.content.SharedPreferences sp) {
+        TileProviders.P p = TileProviders.byId(id);
+        if (p.plugin != null && !p.plugin.compatible()) p = TileProviders.byId("auto");   // formato más nuevo: prohibido
+        activeId = p.id;
+        if (p.id.equals("auto")) {
+            URLS[0] = ""; LABELS[0] = null; activeAttr = "";
+            int saved = sp.getInt("map_provider", 0);
+            if (saved > 0 && saved < URLS.length) provider = saved;
+            applyDatum(Datums.WGS84);
+            sp.edit().putString("map_datum", p.datumId).apply();
+        } else if (p.id.equals("custom")) {
+            URLS[0] = sp.getString("map_url", "").trim();
+            LABELS[0] = null; MAXZ[0] = 18; NAMES[0] = p.name; DARKEN[0] = true; activeAttr = "";
+            srcTag = URLS[0].hashCode() & 0xFFFF;
+            provider = 0;
+            applyDatum(Datums.byId(sp.getString("map_datum", sp.getBoolean("map_gcj02", false) ? "gcj02" : "wgs84")));
+        } else {
+            // complemento v1.0.0: {flag} de sus args ya sustituidos y fijos; {x}/{y}/{z} se cambian por tesela
+            String eff = TilePlugins.buildUrl(p.plugin, sp);
+            URLS[0] = eff; LABELS[0] = null; MAXZ[0] = 18; NAMES[0] = TileProviders.nameOf(p); DARKEN[0] = false;
+            srcTag = eff.hashCode() & 0xFFFF;
+            provider = 0;
+            activeAttr = attrFor(p.id);
+            // «coordinateSystem» del complemento: si existe y la app lo conoce, se aplica; si no, el ajuste actual
+            String cs = p.plugin.coordinateSystem;
+            if (Datums.known(cs)) {
+                sp.edit().putString("map_datum", cs).apply();
+                applyDatum(Datums.byId(cs));
+            } else {
+                applyDatum(Datums.byId(sp.getString("map_datum", sp.getBoolean("map_gcj02", false) ? "gcj02" : "wgs84")));
+            }
+        }
+        sp.edit().putString("map_source", p.id).apply();
+        mem.evictAll();
+        synchronized (VIEWS) {
+            for (java.lang.ref.WeakReference<LiveMapView> r : VIEWS) {
+                LiveMapView v = r.get();
+                if (v != null) { v.pending.clear(); v.failed.clear(); v.invalidate(); }
+            }
+        }
+    }
+
+    private static String attrFor(String id) {
+        return id.startsWith("tianditu") ? "© Tianditu" : id.startsWith("gaode") ? "© Gaode/Amap"
+                : id.startsWith("tencent") ? "© Tencent" : "";
+    }
+
+    /** 2.57: clave rotatoria del proveedor activo (varias separadas por ';'), para repartir la cuota diaria. */
+    private String nextKey() {
+        String ks = sp.getString("mapkeys_" + activeId, "").trim();
+        if (ks.length() == 0) return "";
+        String[] a = ks.split(";");
+        int i = (KEY_IDX.getAndIncrement() & 0x7fffffff) % a.length;
+        return a[i].trim();
+    }
 
     /** Mueve el centro explorado (px de pantalla, en el sentido contrario al dedo). */
     private void pan(float dx, float dy) {
@@ -1473,7 +1573,7 @@ public class LiveMapView extends View {
         viewCy = -1;
 
         if (ex || !Double.isNaN(dLat)) {
-            OfflineMap fm = netFirst() ? null : fileMap;   // 2.49: con el interruptor y con internet, el mapa de internet
+            OfflineMap fm = datum.shifts() || netFirst() ? null : fileMap;   // 2.49: con el interruptor y con internet, el mapa de internet
             int mz = maxZoom();
             if (zoom > mz) {
                 zoom = mz;
@@ -1639,7 +1739,7 @@ public class LiveMapView extends View {
                 else { drawOld(c, fm, fx, fy, lv, cx, cy, w, h, rot || tilted, 1f - t); fading = true; }
             }
             drawRoute(c, fx, fy, cx, cy, ts, n);
-            if (!Double.isNaN(pinLat)) drawPin(c, mapX(pinLon, fx, cx, ts, n), mapY(pinLat, fy, cy, ts, n), mapBr);
+            if (!Double.isNaN(pinLat)) { toMap(pinLat, pinLon); drawPin(c, mapX(cv[1], fx, cx, ts, n), mapY(cv[0], fy, cy, ts, n), mapBr); }
             // volviendo al carro: la flecha en su sitio del mapa, dentro del giro (apunta según el rumbo)
             if (bk > 0) {   // dentro del lienzo inclinado: ya va acostada, no se aplasta otra vez
                 markerInMap = true;
@@ -1667,6 +1767,7 @@ public class LiveMapView extends View {
             if (ex && pinch != 1f) c.restore();
             if (bd) drawFade(c, w, h);
             String attr = anyFile ? I18n.t("© colaboradores de OpenStreetMap") + " · mapsforge"
+                    : provider == 0 && activeAttr.length() > 0 ? activeAttr
                     : provider == 5 ? "© Esri, HERE, Garmin, © OpenStreetMap" : provider == 4 ? "© OpenStreetMap, SRTM · © OpenTopoMap" : I18n.t("© colaboradores de OpenStreetMap");
             float ax = w - text.measureText(attr) - 10 * s, ay = (Nav.active != null ? 96 : 14) * s;
             if (attrY >= 0 && (Nav.active == null || attrCenter)) { ax = attrCenter ? attrX - text.measureText(attr) / 2f : attrX + leftInset; ay = attrY; }
@@ -2301,11 +2402,13 @@ public class LiveMapView extends View {
                 int an = ar.pts.length / 2;
                 routePath.reset();
                 penOn = false;
-                float lx = mapX(ar.pts[1], fx, cx, ts, n), ly = mapY(ar.pts[0], fy, cy, ts, n);
+                toMap(ar.pts[0], ar.pts[1]);
+                float lx = mapX(cv[1], fx, cx, ts, n), ly = mapY(cv[0], fy, cy, ts, n);
                 if (!viewTilt) routePath.moveTo(lx, ly);
                 for (int i = 1; i < an; i++) {
-                    float sx = mapX(ar.pts[i * 2 + 1], fx, cx, ts, n);
-                    float sy = mapY(ar.pts[i * 2], fy, cy, ts, n);
+                    toMap(ar.pts[i * 2], ar.pts[i * 2 + 1]);
+                    float sx = mapX(cv[1], fx, cx, ts, n);
+                    float sy = mapY(cv[0], fy, cy, ts, n);
                     if (i == an - 1 || Math.abs(sx - lx) >= 2f || Math.abs(sy - ly) >= 2f) {
                         if (viewTilt) tiltSeg(lx, ly, sx, sy, routeBack.getStrokeWidth());   // 3D: solo lo que se ve
                         else routePath.lineTo(sx, sy);
@@ -2331,8 +2434,10 @@ public class LiveMapView extends View {
         if (offRoute || Nav.curCrossM > 25) {
             int nx = Math.min(nPts - 1, start + 1);
             double t = Math.max(0, Math.min(1, Nav.curSegT));
-            startX = mapX(r.pts[start * 2 + 1] + (r.pts[nx * 2 + 1] - r.pts[start * 2 + 1]) * t, fx, cx, ts, n);
-            startY = mapY(r.pts[start * 2] + (r.pts[nx * 2] - r.pts[start * 2]) * t, fy, cy, ts, n);
+            toMap(r.pts[start * 2] + (r.pts[nx * 2] - r.pts[start * 2]) * t,
+                  r.pts[start * 2 + 1] + (r.pts[nx * 2 + 1] - r.pts[start * 2 + 1]) * t);
+            startX = mapX(cv[1], fx, cx, ts, n);
+            startY = mapY(cv[0], fy, cy, ts, n);
         }
         // vista 3D: cada tramo se recorta a lo que se ve (ver clipQuad), con el grosor de la raya de margen
         float rm = routeOut.getStrokeWidth();
@@ -2353,8 +2458,9 @@ public class LiveMapView extends View {
         float minX = -mg, minY = -mg, maxX = getWidth() + mg, maxY = getHeight() + mg;
         boolean penUp = false;
         for (int i = start + 1; i < nPts; i++) {
-            float sx = mapX(r.pts[i * 2 + 1], fx, cx, ts, n);
-            float sy = mapY(r.pts[i * 2], fy, cy, ts, n);
+            toMap(r.pts[i * 2], r.pts[i * 2 + 1]);
+            float sx = mapX(cv[1], fx, cx, ts, n);
+            float sy = mapY(cv[0], fy, cy, ts, n);
             if (viewTilt) {
                 if (i < nPts - 1 && Math.abs(sx - lastX) < 3f && Math.abs(sy - lastY) < 3f) continue;
                 tiltSeg(lastX, lastY, sx, sy, rm);
@@ -2384,8 +2490,9 @@ public class LiveMapView extends View {
             destPin.setStyle(Paint.Style.FILL);
             for (int wi = 0; wi < r.waypoints.size(); wi++) {
                 Nav.Place wp = r.waypoints.get(wi);
-                float wx = mapX(wp.lon, fx, cx, ts, n);
-                float wy = mapY(wp.lat, fy, cy, ts, n);
+                toMap(wp.lat, wp.lon);
+                float wx = mapX(cv[1], fx, cx, ts, n);
+                float wy = mapY(cv[0], fy, cy, ts, n);
                 if (viewTilt && !inQuad(wx, wy, 8 * s)) continue;   // 3D: detrás de la cámara saldría dado vuelta
                 destPin.setColor(0xFFFFFFFF);
                 c.drawCircle(wx, wy, 7.5f * s, destPin);
@@ -2399,8 +2506,9 @@ public class LiveMapView extends View {
             destPin.setStyle(Paint.Style.FILL);
             for (int ci = 0; ci < r.cameras.size(); ci++) {
                 Nav.Camera cam = r.cameras.get(ci);
-                float kx = mapX(cam.lon, fx, cx, ts, n);
-                float ky = mapY(cam.lat, fy, cy, ts, n);
+                toMap(cam.lat, cam.lon);
+                float kx = mapX(cv[1], fx, cx, ts, n);
+                float ky = mapY(cv[0], fy, cy, ts, n);
                 if (viewTilt && !inQuad(kx, ky, 7 * s)) continue;
                 destPin.setColor(0xFFFFFFFF);
                 c.drawCircle(kx, ky, 6f * s, destPin);
@@ -2414,8 +2522,9 @@ public class LiveMapView extends View {
             destPin.setStyle(Paint.Style.FILL);
             for (int ii = 0; ii < r.incidents.size(); ii++) {
                 Nav.Incident inc = r.incidents.get(ii);
-                float ix = mapX(inc.lon, fx, cx, ts, n);
-                float iy = mapY(inc.lat, fy, cy, ts, n);
+                toMap(inc.lat, inc.lon);
+                float ix = mapX(cv[1], fx, cx, ts, n);
+                float iy = mapY(cv[0], fy, cy, ts, n);
                 if (viewTilt && !inQuad(ix, iy, 8 * s)) continue;
                 destPin.setColor(0xFF1A1D24);
                 c.drawCircle(ix, iy, 7f * s, destPin);
@@ -2425,8 +2534,9 @@ public class LiveMapView extends View {
         }
 
         // destino
-        float dxS = mapX(r.destLon, fx, cx, ts, n);
-        float dyS = mapY(r.destLat, fy, cy, ts, n);
+        toMap(r.destLat, r.destLon);
+        float dxS = mapX(cv[1], fx, cx, ts, n);
+        float dyS = mapY(cv[0], fy, cy, ts, n);
         if (viewTilt && !inQuad(dxS, dyS, 11 * s)) return;
         destPin.setStyle(Paint.Style.FILL);
         destPin.setColor(0xFFFFFFFF);
@@ -2542,7 +2652,9 @@ public class LiveMapView extends View {
                         if (b == null) {
                             String tpl = layer == 1 ? LABELS[pv] : URLS[pv];
                             if (Main.MAP_LIGHT) tpl = tpl.replace("Dark_Gray", "Light_Gray");
-                            String url = tpl.replace("{z}", String.valueOf(z)).replace("{x}", String.valueOf(x)).replace("{y}", String.valueOf(y));
+                            int yy = datum.tileY(z, y);   // sistemas TMS (p. ej. el de Tencent): el eje Y se pide invertido
+                            String url = tpl.replace("{z}", String.valueOf(z)).replace("{x}", String.valueOf(x)).replace("{y}", String.valueOf(yy));
+                            if (url.indexOf("{key}") >= 0) url = url.replace("{key}", nextKey());
                             byte[] data;
                             try {
                                 data = Net.get(url, 8000);
@@ -2566,7 +2678,7 @@ public class LiveMapView extends View {
                                         continue;
                                     }
                                 }
-                                if (!noNet && provider == pv && okCount == 0 && layer == 0) {
+                                if (!noNet && provider == pv && okCount == 0 && layer == 0 && activeId.equals("auto")) {
                                     int nx = pv;
                                     do { nx = (nx + 1) % URLS.length; if (nx == 1) rounds++; } while (URLS[nx].length() == 0);
                                     provider = nx;
